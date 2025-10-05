@@ -4,7 +4,13 @@ import Draggable from "@/components/Draggable";
 import { useSocket } from "@/hooks/useSocket";
 import { selectColumn, setKanbanState } from "@/lib/features/kanbanSlice";
 import { useAppDispatch, useAppSelector } from "@/lib/hooks";
-import { DndContext, DragEndEvent } from "@dnd-kit/core";
+import {
+  DndContext,
+  DragEndEvent,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
 import Droppable from "@/components/Droppable";
 import { useState } from "react";
 import { KanbanState } from "@/types/interfaces";
@@ -53,8 +59,16 @@ export default function Kanban() {
     setColumnText("");
   }
 
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 3,
+      },
+    })
+  );
+
   return (
-    <DndContext onDragEnd={handleDragEnd}>
+    <DndContext onDragEnd={handleDragEnd} sensors={sensors}>
       <ul className="flex gap-6 items-start my-5 overflow-x-auto px-4">
         {columns.map((column) => (
           <li
@@ -106,10 +120,6 @@ export default function Kanban() {
                 {column.tasks.map((task) => (
                   <Draggable id={task.id} key={task.id}>
                     <div className="flex justify-between items-center bg-gray-800 p-2 rounded">
-                      <span className="cursor-grab" data-drag-handle>
-                        ⠿
-                      </span>
-
                       {editingTaskId === task.id ? (
                         <>
                           <input
