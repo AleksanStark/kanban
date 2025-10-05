@@ -1,103 +1,186 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import Draggable from "@/components/Draggable";
+import { useSocket } from "@/hooks/useSocket";
+import { selectColumn, setKanbanState } from "@/lib/features/kanbanSlice";
+import { useAppDispatch, useAppSelector } from "@/lib/hooks";
+import { DndContext, DragEndEvent } from "@dnd-kit/core";
+import Droppable from "@/components/Droppable";
+import { useState } from "react";
+import { KanbanState } from "@/types/interfaces";
+
+export default function Kanban() {
+  const columns = useAppSelector(selectColumn);
+  const dispatch = useAppDispatch();
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [taskText, setTaskText] = useState("");
+  const [editingColumnId, setEditingColumnId] = useState<string | null>(null);
+  const [columnText, setColumnText] = useState("");
+
+  const socket = useSocket({
+    listenerName: "kanbanState",
+    setter: (state: KanbanState) => dispatch(setKanbanState(state)),
+  });
+
+  function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over) return;
+
+    const taskId = active.id;
+    const toColumnId = over.id;
+    socket.emit("moveTask", { taskId, toColumnId });
+  }
+
+  function handleEditTask(taskId: string, currentTitle: string) {
+    setEditingTaskId(taskId);
+    setTaskText(currentTitle);
+  }
+
+  function handleSaveTask(taskId: string) {
+    socket.emit("editTask", { taskId, title: taskText });
+    setEditingTaskId(null);
+    setTaskText("");
+  }
+
+  function handleEditColumn(columnId: string, currentTitle: string) {
+    setEditingColumnId(columnId);
+    setColumnText(currentTitle);
+  }
+
+  function handleSaveColumn(columnId: string) {
+    socket.emit("editColumn", { columnId, title: columnText });
+    setEditingColumnId(null);
+    setColumnText("");
+  }
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+    <DndContext onDragEnd={handleDragEnd}>
+      <ul className="flex gap-6 items-start my-5 overflow-x-auto px-4">
+        {columns.map((column) => (
+          <li
+            key={column.id}
+            className=" w-[350px]  flex-shrink-0 bg-black p-2 rounded cursor-pointer"
+          >
+            <div className="flex justify-between items-center mb-2">
+              {editingColumnId === column.id ? (
+                <>
+                  <input
+                    value={columnText}
+                    onChange={(e) => setColumnText(e.target.value)}
+                    className="p-1 text-white rounded"
+                  />
+                  <button
+                    onClick={() => handleSaveColumn(column.id)}
+                    className="text-green-500"
+                  >
+                    ✔
+                  </button>
+                </>
+              ) : (
+                <>
+                  <h2 className="font-bold text-lg text-white">
+                    {column.title}
+                  </h2>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => handleEditColumn(column.id, column.title)}
+                      className="text-yellow-400"
+                    >
+                      ✏
+                    </button>
+                    <button
+                      onClick={() =>
+                        socket.emit("removeColumn", { columnId: column.id })
+                      }
+                      className="text-red-500"
+                    >
+                      ✖
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            <Droppable id={column.id}>
+              <div className="flex flex-col gap-2">
+                {column.tasks.map((task) => (
+                  <Draggable id={task.id} key={task.id}>
+                    <div className="flex justify-between items-center bg-gray-800 p-2 rounded">
+                      <span className="cursor-grab" data-drag-handle>
+                        ⠿
+                      </span>
+
+                      {editingTaskId === task.id ? (
+                        <>
+                          <input
+                            value={taskText}
+                            onChange={(e) => setTaskText(e.target.value)}
+                            className="p-1 text-white rounded"
+                          />
+                          <button
+                            onClick={() => handleSaveTask(task.id)}
+                            className="text-green-500"
+                          >
+                            ✔
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <h2 className="text-lg font-bold text-white">
+                            {task.title}
+                          </h2>
+                          <div className="flex gap-2">
+                            <button
+                              className="text-yellow-400"
+                              onClick={() =>
+                                handleEditTask(task.id, task.title)
+                              }
+                            >
+                              ✏
+                            </button>
+                            <button
+                              className="text-red-500"
+                              onClick={() =>
+                                socket.emit("removeTask", { taskId: task.id })
+                              }
+                            >
+                              ✖
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </Draggable>
+                ))}
+              </div>
+            </Droppable>
+
+            <button
+              onClick={() =>
+                socket.emit("addTask", {
+                  columnId: column.id,
+                  title: "New Task",
+                })
+              }
+              className="mt-2 text-blue-400"
+            >
+              + Add task
+            </button>
+          </li>
+        ))}
+        <li className="bg-black p-2 rounded cursor-pointer">
+          <button
+            onClick={() =>
+              socket.emit("addColumn", {
+                title: "Column",
+              })
+            }
+            className="text-blue-400"
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+            + Add Column
+          </button>
+        </li>
+      </ul>
+    </DndContext>
   );
 }
