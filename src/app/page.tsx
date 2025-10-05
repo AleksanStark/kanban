@@ -119,7 +119,7 @@ export default function Kanban() {
               <div className="flex flex-col gap-2">
                 {column.tasks.map((task) => (
                   <Draggable id={task.id} key={task.id}>
-                    <div className="flex justify-between items-center bg-gray-800 p-2 rounded">
+                    <div className="flex justify-between items-center bg-gray-800 p-2 rounded cursor-grab">
                       {editingTaskId === task.id ? (
                         <>
                           <input
